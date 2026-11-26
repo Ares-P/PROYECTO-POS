@@ -4,40 +4,70 @@ from Services.PagoServices import PagoServices
 
 class PagoControllers:
 
-    def consult():
-        data = PagoServices.consult()
-        return jsonify({"mensaje": data}), 200
-
-    def create():
-        data = request.get_json(silent=True)
+    @staticmethod
+    def _validar_datos(data, requeridos):
+        """Comprueba que el cuerpo sea un JSON válido y que tenga los campos obligatorios."""
         if not data or not isinstance(data, dict):
-            return jsonify({"mensaje": "El cuerpo está vacío o no contiene un JSON válido"}), 400
+            return None, jsonify({"mensaje": "El cuerpo está vacío o no contiene un JSON válido", "status": "error"}), 400
 
-        requeridos = ['id_pago', 'referencia', 'estado', 'fecha_pago', 'valor_pagado', 'ped_id', 'met_pag_id', 'caj_id']
-        falta = [campo for campo in requeridos if campo not in data or data[campo] is None or (isinstance(data[campo], str) and not data[campo].strip())]
+        falta = [
+            campo for campo in requeridos
+            if campo not in data
+            or data[campo] is None
+            or (isinstance(data[campo], str) and not data[campo].strip())
+        ]
+
         if falta:
-            return jsonify({"mensaje": f"Faltan parámetros obligatorios: {falta}"}), 400
+            return None, jsonify({"mensaje": f"Faltan parámetros obligatorios: {falta}", "status": "error"}), 400
 
-        resultado = PagoServices.add(data)
-        return jsonify({"mensaje": "Pago creado correctamente", "data": resultado}), 201
+        return data, None, None
 
+    @staticmethod
+    def consult():
+        try:
+            data = PagoServices.consult()
+            return jsonify({"mensaje": data, "total": len(data), "status": "ok"}), 200
+        except Exception as e:
+            return jsonify({"mensaje": "Error al consultar", "error": str(e), "status": "error"}), 500
+
+    @staticmethod
+    def create():
+        try:
+            data, error, status_code = PagoControllers._validar_datos(
+                request.get_json(silent=True), ['id_pago', 'referencia', 'estado', 'fecha_pago', 'valor_pagado', 'ped_id', 'met_pag_id', 'caj_id']
+            )
+            if error:
+                return error, status_code
+
+            nuevo = PagoServices.add(data)
+            return jsonify({"mensaje": "Se registró pago correctamente", "data": nuevo, "status": "ok"}), 201
+        except Exception as e:
+            return jsonify({"mensaje": "Error al registrar pago", "error": str(e), "status": "error"}), 500
+
+    @staticmethod
     def update(uuid):
-        body_data = request.get_json(silent=True)
-        if not body_data or not isinstance(body_data, dict):
-            return jsonify({"mensaje": "El cuerpo está vacío o no contiene un JSON válido"}), 400
+        try:
+            data, error, status_code = PagoControllers._validar_datos(
+                request.get_json(silent=True), ['id_pago', 'referencia', 'estado', 'fecha_pago', 'valor_pagado', 'ped_id', 'met_pag_id', 'caj_id']
+            )
+            if error:
+                return error, status_code
 
-        requeridos = ['id_pago', 'referencia', 'estado', 'fecha_pago', 'valor_pagado', 'ped_id', 'met_pag_id', 'caj_id']
-        falta = [campo for campo in requeridos if campo not in body_data or body_data[campo] is None or (isinstance(body_data[campo], str) and not body_data[campo].strip())]
-        if falta:
-            return jsonify({"mensaje": f"Faltan parámetros obligatorios: {falta}"}), 400
+            resultado = PagoServices.update(uuid, data)
+            if resultado is None or resultado == 404:
+                return jsonify({"mensaje": "No se encontró pago", "status": "error"}), 404
 
-        resultado = PagoServices.update(uuid, body_data)
-        if resultado == 404:
-            return jsonify({"mensaje": "No se encontró pago"}), 404
-        return jsonify({"mensaje": "Pago actualizado correctamente", "data": resultado}), 200
+            return jsonify({"mensaje": "Pago actualizado correctamente", "data": resultado, "status": "ok"}), 200
+        except Exception as e:
+            return jsonify({"mensaje": "Error al actualizar pago", "error": str(e), "status": "error"}), 500
 
+    @staticmethod
     def delete(uuid):
-        resultado = PagoServices.delete(uuid)
-        if resultado == 404:
-            return jsonify({"mensaje": "No se encontró pago"}), 404
-        return jsonify({"mensaje": "Pago eliminado correctamente"}), 200
+        try:
+            resultado = PagoServices.delete(uuid)
+            if resultado == 404 or resultado == 0:
+                return jsonify({"mensaje": "No se encontró pago", "status": "error"}), 404
+
+            return jsonify({"mensaje": "Pago eliminado correctamente", "status": "ok"}), 200
+        except Exception as e:
+            return jsonify({"mensaje": "Error al eliminar pago", "error": str(e), "status": "error"}), 500

@@ -4,40 +4,70 @@ from Services.MesaServices import MesaServices
 
 class MesaControllers:
 
-    def consult():
-        data = MesaServices.consult()
-        return jsonify({"mensaje": data}), 200
-
-    def create():
-        data = request.get_json(silent=True)
+    @staticmethod
+    def _validar_datos(data, requeridos):
+        """Comprueba que el cuerpo sea un JSON válido y que tenga los campos obligatorios."""
         if not data or not isinstance(data, dict):
-            return jsonify({"mensaje": "El cuerpo está vacío o no contiene un JSON válido"}), 400
+            return None, jsonify({"mensaje": "El cuerpo está vacío o no contiene un JSON válido", "status": "error"}), 400
 
-        requeridos = ['nombre', 'capacidad', 'estado']
-        falta = [campo for campo in requeridos if campo not in data or data[campo] is None or (isinstance(data[campo], str) and not data[campo].strip())]
+        falta = [
+            campo for campo in requeridos
+            if campo not in data
+            or data[campo] is None
+            or (isinstance(data[campo], str) and not data[campo].strip())
+        ]
+
         if falta:
-            return jsonify({"mensaje": f"Faltan parámetros obligatorios: {falta}"}), 400
+            return None, jsonify({"mensaje": f"Faltan parámetros obligatorios: {falta}", "status": "error"}), 400
 
-        resultado = MesaServices.add(data)
-        return jsonify({"mensaje": "Mesa creado correctamente", "data": resultado}), 201
+        return data, None, None
 
+    @staticmethod
+    def consult():
+        try:
+            data = MesaServices.consult()
+            return jsonify({"mensaje": data, "total": len(data), "status": "ok"}), 200
+        except Exception as e:
+            return jsonify({"mensaje": "Error al consultar", "error": str(e), "status": "error"}), 500
+
+    @staticmethod
+    def create():
+        try:
+            data, error, status_code = MesaControllers._validar_datos(
+                request.get_json(silent=True), ['nombre', 'capacidad', 'estado']
+            )
+            if error:
+                return error, status_code
+
+            nuevo = MesaServices.add(data)
+            return jsonify({"mensaje": "Se registró mesa correctamente", "data": nuevo, "status": "ok"}), 201
+        except Exception as e:
+            return jsonify({"mensaje": "Error al registrar mesa", "error": str(e), "status": "error"}), 500
+
+    @staticmethod
     def update(uuid):
-        body_data = request.get_json(silent=True)
-        if not body_data or not isinstance(body_data, dict):
-            return jsonify({"mensaje": "El cuerpo está vacío o no contiene un JSON válido"}), 400
+        try:
+            data, error, status_code = MesaControllers._validar_datos(
+                request.get_json(silent=True), ['nombre', 'capacidad', 'estado']
+            )
+            if error:
+                return error, status_code
 
-        requeridos = ['nombre', 'capacidad', 'estado']
-        falta = [campo for campo in requeridos if campo not in body_data or body_data[campo] is None or (isinstance(body_data[campo], str) and not body_data[campo].strip())]
-        if falta:
-            return jsonify({"mensaje": f"Faltan parámetros obligatorios: {falta}"}), 400
+            resultado = MesaServices.update(uuid, data)
+            if resultado is None or resultado == 404:
+                return jsonify({"mensaje": "No se encontró mesa", "status": "error"}), 404
 
-        resultado = MesaServices.update(uuid, body_data)
-        if resultado == 404:
-            return jsonify({"mensaje": "No se encontró mesa"}), 404
-        return jsonify({"mensaje": "Mesa actualizado correctamente", "data": resultado}), 200
+            return jsonify({"mensaje": "Mesa actualizado correctamente", "data": resultado, "status": "ok"}), 200
+        except Exception as e:
+            return jsonify({"mensaje": "Error al actualizar mesa", "error": str(e), "status": "error"}), 500
 
+    @staticmethod
     def delete(uuid):
-        resultado = MesaServices.delete(uuid)
-        if resultado == 404:
-            return jsonify({"mensaje": "No se encontró mesa"}), 404
-        return jsonify({"mensaje": "Mesa eliminado correctamente"}), 200
+        try:
+            resultado = MesaServices.delete(uuid)
+            if resultado == 404 or resultado == 0:
+                return jsonify({"mensaje": "No se encontró mesa", "status": "error"}), 404
+
+            return jsonify({"mensaje": "Mesa eliminado correctamente", "status": "ok"}), 200
+        except Exception as e:
+            return jsonify({"mensaje": "Error al eliminar mesa", "error": str(e), "status": "error"}), 500

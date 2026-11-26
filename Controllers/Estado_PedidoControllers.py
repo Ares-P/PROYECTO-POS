@@ -4,40 +4,70 @@ from Services.Estado_PedidoServices import Estado_PedidoServices
 
 class Estado_PedidoControllers:
 
-    def consult():
-        data = Estado_PedidoServices.consult()
-        return jsonify({"mensaje": data}), 200
-
-    def create():
-        data = request.get_json(silent=True)
+    @staticmethod
+    def _validar_datos(data, requeridos):
+        """Comprueba que el cuerpo sea un JSON válido y que tenga los campos obligatorios."""
         if not data or not isinstance(data, dict):
-            return jsonify({"mensaje": "El cuerpo está vacío o no contiene un JSON válido"}), 400
+            return None, jsonify({"mensaje": "El cuerpo está vacío o no contiene un JSON válido", "status": "error"}), 400
 
-        requeridos = ['nombre', 'descripcion']
-        falta = [campo for campo in requeridos if campo not in data or data[campo] is None or (isinstance(data[campo], str) and not data[campo].strip())]
+        falta = [
+            campo for campo in requeridos
+            if campo not in data
+            or data[campo] is None
+            or (isinstance(data[campo], str) and not data[campo].strip())
+        ]
+
         if falta:
-            return jsonify({"mensaje": f"Faltan parámetros obligatorios: {falta}"}), 400
+            return None, jsonify({"mensaje": f"Faltan parámetros obligatorios: {falta}", "status": "error"}), 400
 
-        resultado = Estado_PedidoServices.add(data)
-        return jsonify({"mensaje": "Estado de pedido creado correctamente", "data": resultado}), 201
+        return data, None, None
 
+    @staticmethod
+    def consult():
+        try:
+            data = Estado_PedidoServices.consult()
+            return jsonify({"mensaje": data, "total": len(data), "status": "ok"}), 200
+        except Exception as e:
+            return jsonify({"mensaje": "Error al consultar", "error": str(e), "status": "error"}), 500
+
+    @staticmethod
+    def create():
+        try:
+            data, error, status_code = Estado_PedidoControllers._validar_datos(
+                request.get_json(silent=True), ['nombre', 'descripcion']
+            )
+            if error:
+                return error, status_code
+
+            nuevo = Estado_PedidoServices.add(data)
+            return jsonify({"mensaje": "Se registró estado de pedido correctamente", "data": nuevo, "status": "ok"}), 201
+        except Exception as e:
+            return jsonify({"mensaje": "Error al registrar estado de pedido", "error": str(e), "status": "error"}), 500
+
+    @staticmethod
     def update(uuid):
-        body_data = request.get_json(silent=True)
-        if not body_data or not isinstance(body_data, dict):
-            return jsonify({"mensaje": "El cuerpo está vacío o no contiene un JSON válido"}), 400
+        try:
+            data, error, status_code = Estado_PedidoControllers._validar_datos(
+                request.get_json(silent=True), ['nombre', 'descripcion']
+            )
+            if error:
+                return error, status_code
 
-        requeridos = ['nombre', 'descripcion']
-        falta = [campo for campo in requeridos if campo not in body_data or body_data[campo] is None or (isinstance(body_data[campo], str) and not body_data[campo].strip())]
-        if falta:
-            return jsonify({"mensaje": f"Faltan parámetros obligatorios: {falta}"}), 400
+            resultado = Estado_PedidoServices.update(uuid, data)
+            if resultado is None or resultado == 404:
+                return jsonify({"mensaje": "No se encontró estado de pedido", "status": "error"}), 404
 
-        resultado = Estado_PedidoServices.update(uuid, body_data)
-        if resultado == 404:
-            return jsonify({"mensaje": "No se encontró estado de pedido"}), 404
-        return jsonify({"mensaje": "Estado de pedido actualizado correctamente", "data": resultado}), 200
+            return jsonify({"mensaje": "Estado de pedido actualizado correctamente", "data": resultado, "status": "ok"}), 200
+        except Exception as e:
+            return jsonify({"mensaje": "Error al actualizar estado de pedido", "error": str(e), "status": "error"}), 500
 
+    @staticmethod
     def delete(uuid):
-        resultado = Estado_PedidoServices.delete(uuid)
-        if resultado == 404:
-            return jsonify({"mensaje": "No se encontró estado de pedido"}), 404
-        return jsonify({"mensaje": "Estado de pedido eliminado correctamente"}), 200
+        try:
+            resultado = Estado_PedidoServices.delete(uuid)
+            if resultado == 404 or resultado == 0:
+                return jsonify({"mensaje": "No se encontró estado de pedido", "status": "error"}), 404
+
+            return jsonify({"mensaje": "Estado de pedido eliminado correctamente", "status": "ok"}), 200
+        except Exception as e:
+            return jsonify({"mensaje": "Error al eliminar estado de pedido", "error": str(e), "status": "error"}), 500
